@@ -41,6 +41,10 @@ public class ItemRoutingInformation {
         that.tracker = tracker;
         that.targetInfo = targetInfo;
         that.job = job;
+        that.originDim = originDim;
+        that.originX = originX;
+        that.originY = originY;
+        that.originZ = originZ;
         that.item = getItem().clone();
         if (diagTrail != null) {
             that.diagTrail = new ArrayList<>(diagTrail);
@@ -68,6 +72,26 @@ public class ItemRoutingInformation {
      * again for a cancelled one. Not saved: jobs don't survive a restart either.
      */
     public CraftingJob job;
+
+    /**
+     * Where a fluid container was first put on the network (the sending pipe), so an overflow Fluid Sink can say who sent
+     * it. {@link #NO_ORIGIN} when unknown. Only set for fluid containers; saved, so it survives a restart.
+     */
+    public static final int NO_ORIGIN = Integer.MIN_VALUE;
+
+    public int originDim = NO_ORIGIN;
+    public int originX, originY, originZ;
+
+    public boolean hasOrigin() {
+        return originDim != NO_ORIGIN;
+    }
+
+    public void setOrigin(int dim, int x, int y, int z) {
+        originDim = dim;
+        originX = x;
+        originY = y;
+        originZ = z;
+    }
 
     /*
      * TEMP [InTransit DIAG] (Configs.DEBUG_IN_TRANSIT): what happened to this item, for a destination that still counts
@@ -97,6 +121,13 @@ public class ItemRoutingInformation {
         if (stack != null) {
             setItem(ItemIdentifierStack.getFromStack(stack));
         }
+        if (nbttagcompound.hasKey("originDim")) {
+            setOrigin(
+                    nbttagcompound.getInteger("originDim"),
+                    nbttagcompound.getInteger("originX"),
+                    nbttagcompound.getInteger("originY"),
+                    nbttagcompound.getInteger("originZ"));
+        }
     }
 
     public void writeToNBT(NBTTagCompound nbttagcompound) {
@@ -110,6 +141,12 @@ public class ItemRoutingInformation {
         NBTTagCompound nbttagcompound2 = new NBTTagCompound();
         getItem().makeNormalStack().writeToNBT(nbttagcompound2);
         nbttagcompound.setTag("Item", nbttagcompound2);
+        if (hasOrigin()) {
+            nbttagcompound.setInteger("originDim", originDim);
+            nbttagcompound.setInteger("originX", originX);
+            nbttagcompound.setInteger("originY", originY);
+            nbttagcompound.setInteger("originZ", originZ);
+        }
     }
 
     // the global LP tick in which getTickToTimeOut returns 0.

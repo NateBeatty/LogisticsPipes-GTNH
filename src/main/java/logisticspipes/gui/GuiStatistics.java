@@ -32,6 +32,7 @@ import logisticspipes.blocks.stats.TrackingTask;
 import logisticspipes.gui.popup.GuiAddTracking;
 import logisticspipes.gui.popup.GuiConfirmPopup;
 import logisticspipes.gui.popup.GuiTagPicker;
+import logisticspipes.modules.ModuleFluidSink;
 import logisticspipes.network.PacketHandler;
 import logisticspipes.network.packets.block.CancelCraftingJobPacket;
 import logisticspipes.network.packets.block.ClearOverflowFluids;
@@ -54,6 +55,7 @@ import logisticspipes.utils.gui.GuiGraphics;
 import logisticspipes.utils.gui.ItemDisplay;
 import logisticspipes.utils.gui.LogisticsBaseGuiScreen;
 import logisticspipes.utils.gui.SmallGuiButton;
+import logisticspipes.utils.item.ItemIdentifier;
 import logisticspipes.utils.item.ItemIdentifierStack;
 import logisticspipes.utils.string.StringUtils;
 import logisticspipes.utils.tuples.LPPosition;
@@ -231,11 +233,21 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
     private static final int OVERFLOW_REFRESH_TICKS = 40;
     private static final ItemStack OVERFLOW_TAB_ICON = new ItemStack(Items.bucket);
 
+    /** Sender rows under an opened fluid, below its header line. */
+    private static final int SOURCE_ROWS = 7;
+    private static final int SOURCE_TOP = OVERFLOW_TOP + OVERFLOW_ROW_HEIGHT + 4;
+
     private List<OverflowFluids.Entry> overflow = new ArrayList<>();
     private int overflowPage = 0;
     private int overflowRefreshIn = 0;
+    /** The fluid whose senders are shown, or null for the list. */
+    private ItemIdentifier overflowOpen = null;
+    private int sourcePage = 0;
     private final GuiButton[] overflowRemoveButtons = new GuiButton[OVERFLOW_ROWS];
+    private final GuiButton[] sourceRemoveButtons = new GuiButton[SOURCE_ROWS];
     private GuiButton overflowClearButton;
+    private GuiButton overflowBackButton;
+    private GuiButton overflowLocateSinkButton;
     private final List<GuiButton> TAB_BUTTON_5 = new ArrayList<>();
 
     private final LogisticsStatisticsTileEntity tile;
@@ -323,6 +335,19 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                             50 + i,
                             guiLeft + xSize - 22,
                             guiTop + OVERFLOW_TOP + i * OVERFLOW_ROW_HEIGHT + (OVERFLOW_ROW_HEIGHT - 10) / 2,
+                            10,
+                            10,
+                            "x"));
+        }
+        overflowBackButton = addButton(new SmallGuiButton(43, guiLeft + 10, guiTop + 205, 30, 10, "Back"));
+        overflowLocateSinkButton = addButton(
+                new SmallGuiButton(44, guiLeft + 45, guiTop + 205, 60, 10, "Locate sink"));
+        for (int i = 0; i < SOURCE_ROWS; i++) {
+            sourceRemoveButtons[i] = addButton(
+                    new SmallGuiButton(
+                            60 + i,
+                            guiLeft + xSize - 22,
+                            guiTop + SOURCE_TOP + i * OVERFLOW_ROW_HEIGHT + (OVERFLOW_ROW_HEIGHT - 10) / 2,
                             10,
                             10,
                             "x"));
@@ -472,10 +497,30 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                             "the overflow tanks is touched."));
         } else if (p_146284_1_.id == 41 || p_146284_1_.id == 42) {
             turnOverflowPage(p_146284_1_.id == 42 ? 1 : -1);
+        } else if (p_146284_1_.id == 43) {
+            closeOverflowFluid();
+        } else if (p_146284_1_.id == 44) {
+            OverflowFluids.Entry open = openOverflowEntry();
+            if (open != null) {
+                locateOverflowSink(open);
+            }
         } else if (p_146284_1_.id >= 50 && p_146284_1_.id < 50 + OVERFLOW_ROWS) {
-            int index = overflowPage * OVERFLOW_ROWS + (p_146284_1_.id - 50);
-            if (index < overflow.size()) {
-                clearOverflow(overflow.get(index));
+            OverflowFluids.Entry open = openOverflowEntry();
+            if (open != null) {
+                // Only the header's button shows while a fluid is open: it removes the whole fluid.
+                clearOverflow(open);
+                closeOverflowFluid();
+            } else {
+                int index = overflowPage * OVERFLOW_ROWS + (p_146284_1_.id - 50);
+                if (index < overflow.size()) {
+                    clearOverflow(overflow.get(index));
+                }
+            }
+        } else if (p_146284_1_.id >= 60 && p_146284_1_.id < 60 + SOURCE_ROWS) {
+            OverflowFluids.Entry open = openOverflowEntry();
+            int index = sourcePage * SOURCE_ROWS + (p_146284_1_.id - 60);
+            if (open != null && index < open.sources.size()) {
+                clearOverflowSource(open, open.sources.get(index));
             }
         }
     }
@@ -501,9 +546,165 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         overflowRefreshIn = OVERFLOW_REFRESH_TICKS;
     }
 
+    /** Forgets one sender of a fluid, on the server and here. The fluid goes too once no sender is left. */
+    private void clearOverflowSource(OverflowFluids.Entry entry, OverflowFluids.Source source) {
+        MainProxy.sendPacketToServer(
+                PacketHandler.getPacket(ClearOverflowFluids.class).setFluid(entry.fluid)
+                        .setSource(new ModuleFluidSink.Origin(source.dimension, source.x, source.y, source.z))
+                        .setTilePos(tile));
+        List<OverflowFluids.Source> kept = new ArrayList<>(entry.sources);
+        kept.remove(source);
+        entry.sources = kept;
+        entry.litres = Math.max(0, entry.litres - source.litres);
+        entry.deliveries = Math.max(0, entry.deliveries - source.deliveries);
+        if (kept.isEmpty()) {
+            List<OverflowFluids.Entry> keptEntries = new ArrayList<>(overflow);
+            keptEntries.remove(entry);
+            overflow = keptEntries;
+            closeOverflowFluid();
+        }
+        overflowRefreshIn = OVERFLOW_REFRESH_TICKS;
+    }
+
+    /** The opened fluid as last reported, or null when the list is shown or the fluid has gone from it. */
+    private OverflowFluids.Entry openOverflowEntry() {
+        if (overflowOpen == null) {
+            return null;
+        }
+        for (OverflowFluids.Entry e : overflow) {
+            if (overflowOpen.equals(e.fluid)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    private void openOverflowFluid(OverflowFluids.Entry entry) {
+        overflowOpen = entry.fluid;
+        sourcePage = 0;
+    }
+
+    private void closeOverflowFluid() {
+        overflowOpen = null;
+        sourcePage = 0;
+    }
+
     private void turnOverflowPage(int by) {
+        OverflowFluids.Entry open = openOverflowEntry();
+        if (open != null) {
+            int pages = Math.max(1, (open.sources.size() + SOURCE_ROWS - 1) / SOURCE_ROWS);
+            sourcePage = Math.floorMod(sourcePage + by, pages);
+            return;
+        }
         int pages = Math.max(1, (overflow.size() + OVERFLOW_ROWS - 1) / OVERFLOW_ROWS);
         overflowPage = Math.floorMod(overflowPage + by, pages);
+    }
+
+    /** Whether the mouse is on the opened fluid's header line, which collapses it when clicked. */
+    private boolean isOverOverflowHeader(int mouseX, int mouseY) {
+        int x = guiLeft + 10;
+        int top = guiTop + OVERFLOW_TOP;
+        return overflowOpen != null && mouseX >= x
+                && mouseX < x + overflowRowWidth()
+                && mouseY >= top
+                && mouseY < top + OVERFLOW_ROW_HEIGHT;
+    }
+
+    /** The sender row under the mouse in the opened fluid, or null. Excludes the remove buttons. */
+    private OverflowFluids.Source sourceRowAt(OverflowFluids.Entry open, int mouseX, int mouseY) {
+        int x = guiLeft + 10;
+        int top = guiTop + SOURCE_TOP;
+        if (open == null || mouseX < x
+                || mouseX >= x + overflowRowWidth()
+                || mouseY < top
+                || mouseY >= top + SOURCE_ROWS * OVERFLOW_ROW_HEIGHT) {
+            return null;
+        }
+        int index = sourcePage * SOURCE_ROWS + (mouseY - top) / OVERFLOW_ROW_HEIGHT;
+        return index < open.sources.size() ? open.sources.get(index) : null;
+    }
+
+    /** A sender's name: the machine it faces, else the pipe, else why it can't be told, plus its label or ID. */
+    private static String sourceTitle(OverflowFluids.Source s) {
+        String base;
+        if (s.state == OverflowFluids.Source.UNKNOWN) {
+            base = "Unknown sender";
+        } else if (s.state == OverflowFluids.Source.UNLOADED) {
+            base = "Not loaded";
+        } else if (s.state == OverflowFluids.Source.GONE) {
+            base = "Pipe removed";
+        } else if (s.machine != null) {
+            base = s.machine.getFriendlyName();
+        } else if (s.pipe != null) {
+            base = s.pipe.getFriendlyName();
+        } else {
+            base = "Pipe";
+        }
+        return s.note == null || s.note.isEmpty() ? base : base + " [" + s.note + "]";
+    }
+
+    private String sourceWhere(OverflowFluids.Source s) {
+        if (s.state == OverflowFluids.Source.UNKNOWN) {
+            return "sent before senders were kept";
+        }
+        String where = s.x + ", " + s.y + ", " + s.z;
+        if (mc.theWorld != null && mc.theWorld.provider.dimensionId != s.dimension) {
+            where += " (dim " + s.dimension + ")";
+        }
+        return where;
+    }
+
+    private void drawOverflowRow(OverflowFluids.Entry e, int x, int y, int width, boolean hovered) {
+        if (hovered) {
+            drawRect(x, y, x + width, y + OVERFLOW_ROW_HEIGHT - 1, Color.LIGHTER_GREY);
+        }
+        renderItem(e.fluid.makeStack(1), x + 1, y + 1);
+        String amount = StringUtils.getFormattedFluidAmount(e.litres);
+        int amountWidth = fontRendererObj.getStringWidth(amount);
+        fontRendererObj.drawString(amount, x + width - 2 - amountWidth, y, 0xAA0000);
+        fontRendererObj.drawString(
+                StringUtils.getWithMaxWidth(e.fluid.getFriendlyName(), width - 28 - amountWidth, fontRendererObj),
+                x + 20,
+                y,
+                0x404040);
+        String line = "last " + age(e.ticksAgo)
+                + " ago | "
+                + e.deliveries
+                + (e.deliveries == 1 ? " delivery" : " deliveries");
+        if (e.sources.size() > 1) {
+            line += " | " + e.sources.size() + " senders";
+        }
+        if (e.sinks > 1) {
+            line += " | " + e.sinks + " sinks";
+        }
+        fontRendererObj.drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
+    }
+
+    private void drawSourceRow(OverflowFluids.Source s, int x, int y, int width, boolean hovered) {
+        if (hovered) {
+            drawRect(x, y, x + width, y + OVERFLOW_ROW_HEIGHT - 1, Color.LIGHTER_GREY);
+        }
+        ItemIdentifier icon = s.machine != null ? s.machine : s.pipe;
+        if (icon != null) {
+            renderItem(icon.makeStack(1), x + 1, y + 1);
+        } else {
+            fontRendererObj.drawString("?", x + 7, y + 5, 0x808080);
+        }
+        String amount = StringUtils.getFormattedFluidAmount(s.litres);
+        int amountWidth = fontRendererObj.getStringWidth(amount);
+        fontRendererObj.drawString(amount, x + width - 2 - amountWidth, y, 0xAA0000);
+        int titleColor = s.state == OverflowFluids.Source.FOUND ? 0x404040 : 0x808080;
+        fontRendererObj.drawString(
+                StringUtils.getWithMaxWidth(sourceTitle(s), width - 28 - amountWidth, fontRendererObj),
+                x + 20,
+                y,
+                titleColor);
+        String line = sourceWhere(s) + " | "
+                + age(s.ticksAgo)
+                + " ago | "
+                + s.deliveries
+                + (s.deliveries == 1 ? " delivery" : " deliveries");
+        fontRendererObj.drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
     }
 
     /** Width of an overflow row, leaving room on the right for its remove button. */
@@ -528,51 +729,70 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         int x = guiLeft + 10;
         int top = guiTop + OVERFLOW_TOP;
         if (overflow.isEmpty()) {
+            closeOverflowFluid();
             String empty = "No fluid has gone to an overflow sink.";
             fontRendererObj.drawString(empty, xCenter - fontRendererObj.getStringWidth(empty) / 2, top + 20, 0x404040);
             return;
         }
+        int width = overflowRowWidth();
+        if (overflowOpen != null) {
+            OverflowFluids.Entry open = openOverflowEntry();
+            if (open == null) {
+                closeOverflowFluid(); // cleared, or gone from the server's list
+            } else {
+                drawOverflowRow(open, x, top, width, isOverOverflowHeader(mouseX, mouseY) && !hasSubGui());
+                drawRect(x, top + OVERFLOW_ROW_HEIGHT + 1, x + xSize - 20, top + OVERFLOW_ROW_HEIGHT + 2, Color.DARKER_GREY);
+                int sourceTop = guiTop + SOURCE_TOP;
+                if (open.sources.isEmpty()) {
+                    fontRendererObj.drawString("No senders recorded.", x + 2, sourceTop + 4, 0x404040);
+                    return;
+                }
+                int pages = Math.max(1, (open.sources.size() + SOURCE_ROWS - 1) / SOURCE_ROWS);
+                sourcePage = Math.min(sourcePage, pages - 1);
+                OverflowFluids.Source hovered = hasSubGui() ? null : sourceRowAt(open, mouseX, mouseY);
+                for (int i = 0; i < SOURCE_ROWS; i++) {
+                    int index = sourcePage * SOURCE_ROWS + i;
+                    if (index >= open.sources.size()) {
+                        break;
+                    }
+                    OverflowFluids.Source s = open.sources.get(index);
+                    drawSourceRow(s, x, sourceTop + i * OVERFLOW_ROW_HEIGHT, width, s == hovered);
+                }
+                drawPageNumber(sourcePage, pages);
+                return;
+            }
+        }
         int pages = Math.max(1, (overflow.size() + OVERFLOW_ROWS - 1) / OVERFLOW_ROWS);
         overflowPage = Math.min(overflowPage, pages - 1);
         OverflowFluids.Entry hovered = hasSubGui() ? null : overflowRowAt(mouseX, mouseY);
-        int width = overflowRowWidth();
         for (int i = 0; i < OVERFLOW_ROWS; i++) {
             int index = overflowPage * OVERFLOW_ROWS + i;
             if (index >= overflow.size()) {
                 break;
             }
             OverflowFluids.Entry e = overflow.get(index);
-            int y = top + i * OVERFLOW_ROW_HEIGHT;
-            if (e == hovered) {
-                drawRect(x, y, x + width, y + OVERFLOW_ROW_HEIGHT - 1, Color.LIGHTER_GREY);
-            }
-            renderItem(e.fluid.makeStack(1), x + 1, y + 1);
-
-            String amount = StringUtils.getFormattedFluidAmount(e.litres);
-            int amountWidth = fontRendererObj.getStringWidth(amount);
-            fontRendererObj.drawString(amount, x + width - 2 - amountWidth, y, 0xAA0000);
-            fontRendererObj.drawString(
-                    StringUtils.getWithMaxWidth(e.fluid.getFriendlyName(), width - 28 - amountWidth, fontRendererObj),
-                    x + 20,
-                    y,
-                    0x404040);
-
-            String line = "last " + age(e.ticksAgo) + " ago | " + e.deliveries + (e.deliveries == 1 ? " delivery" : " deliveries");
-            if (e.sinks > 1) {
-                line += " | " + e.sinks + " sinks";
-            }
-            fontRendererObj.drawString(
-                    StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj),
-                    x + 20,
-                    y + 9,
-                    0x808080);
+            drawOverflowRow(e, x, top + i * OVERFLOW_ROW_HEIGHT, width, e == hovered);
         }
         drawPageNumber(overflowPage, pages);
     }
 
     /** Drawn in the foreground layer, so relative to the GUI. */
     private void drawOverflowTooltip(int mouseX, int mouseY) {
-        OverflowFluids.Entry e = hasSubGui() ? null : overflowRowAt(mouseX, mouseY);
+        if (hasSubGui()) {
+            return;
+        }
+        OverflowFluids.Entry open = openOverflowEntry();
+        OverflowFluids.Entry e;
+        if (open != null) {
+            OverflowFluids.Source s = sourceRowAt(open, mouseX, mouseY);
+            if (s != null) {
+                drawSourceTooltip(open, s, mouseX, mouseY);
+                return;
+            }
+            e = isOverOverflowHeader(mouseX, mouseY) ? open : null;
+        } else {
+            e = overflowRowAt(mouseX, mouseY);
+        }
         if (e == null) {
             return;
         }
@@ -586,8 +806,50 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
             lines.add("§7Went to " + e.sinks + " overflow sinks");
         }
         lines.add("§7Give it a real tank to stop it going here.");
-        lines.add("§eClick to locate the last sink");
+        lines.add(open != null ? "§eClick to go back to the list" : "§eClick to see who sent it");
         func_146283_a(lines, mouseX - guiLeft, mouseY - guiTop);
+    }
+
+    private void drawSourceTooltip(OverflowFluids.Entry e, OverflowFluids.Source s, int mouseX, int mouseY) {
+        List<String> lines = new ArrayList<>();
+        lines.add(sourceTitle(s));
+        if (s.state == OverflowFluids.Source.FOUND) {
+            String pipe = s.pipe == null ? "A pipe" : s.pipe.getFriendlyName();
+            lines.add("§7Sent by " + pipe + " at " + sourceWhere(s));
+            if (s.hasMachine) {
+                lines.add("§7Facing " + s.machineX + ", " + s.machineY + ", " + s.machineZ);
+            }
+        } else if (s.state == OverflowFluids.Source.UNKNOWN) {
+            lines.add("§7Sent before senders were kept, so who sent it is unknown.");
+        } else if (s.state == OverflowFluids.Source.UNLOADED) {
+            lines.add("§7Sent from " + sourceWhere(s) + ", which isn't loaded.");
+        } else {
+            lines.add("§7Sent from " + sourceWhere(s) + "; no pipe is there now.");
+        }
+        lines.add("§7" + StringUtils.getFormattedFluidAmount(s.litres) + " (" + s.litres + " L) of "
+                + e.fluid.getFriendlyName()
+                + " in "
+                + s.deliveries
+                + (s.deliveries == 1 ? " delivery" : " deliveries"));
+        lines.add("§7Last " + age(s.ticksAgo) + " ago");
+        if (s.state != OverflowFluids.Source.UNKNOWN) {
+            lines.add("§eClick to locate the sender");
+        }
+        func_146283_a(lines, mouseX - guiLeft, mouseY - guiTop);
+    }
+
+    private void locateOverflowSource(OverflowFluids.Source s) {
+        if (s.state == OverflowFluids.Source.UNKNOWN) {
+            return;
+        }
+        LocateHighlighter.INSTANCE.clear();
+        LocateHighlighter.INSTANCE.add(s.x, s.y, s.z, LocateHighlighter.PIPE_COLOR);
+        if (s.hasMachine) {
+            LocateHighlighter.INSTANCE.add(s.machineX, s.machineY, s.machineZ, LocateHighlighter.MACHINE_COLOR);
+        }
+        LocateHighlighter.INSTANCE.start(s.dimension);
+        mc.thePlayer.addChatMessage(
+                new ChatComponentText("Highlighting " + sourceTitle(s) + " at " + sourceWhere(s) + "."));
     }
 
     private void locateOverflowSink(OverflowFluids.Entry e) {
@@ -1678,9 +1940,20 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                     locate(row);
                 }
             } else if (current_Tab == OVERFLOW_TAB && par3 == 0 && !hasSubGui()) {
-                OverflowFluids.Entry entry = overflowRowAt(par1, par2);
-                if (entry != null) {
-                    locateOverflowSink(entry);
+                OverflowFluids.Entry open = openOverflowEntry();
+                if (open == null) {
+                    OverflowFluids.Entry entry = overflowRowAt(par1, par2);
+                    if (entry != null) {
+                        openOverflowFluid(entry);
+                    }
+                } else if (isOverOverflowHeader(par1, par2)) {
+                    // Clicking the fluid again collapses it, the same as Back.
+                    closeOverflowFluid();
+                } else {
+                    OverflowFluids.Source source = sourceRowAt(open, par1, par2);
+                    if (source != null) {
+                        locateOverflowSource(source);
+                    }
                 }
             }
             super.mouseClicked(par1, par2, par3);
@@ -1768,9 +2041,19 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         for (GuiButton button : TAB_BUTTON_5) {
             button.visible = overflowTab;
         }
+        OverflowFluids.Entry openFluid = overflowTab ? openOverflowEntry() : null;
+        overflowClearButton.visible = overflowTab && openFluid == null;
         overflowClearButton.enabled = !overflow.isEmpty();
+        overflowBackButton.visible = openFluid != null;
+        overflowLocateSinkButton.visible = openFluid != null;
         for (int i = 0; i < OVERFLOW_ROWS; i++) {
-            overflowRemoveButtons[i].visible = overflowTab && overflowPage * OVERFLOW_ROWS + i < overflow.size();
+            // While a fluid is open only the first one shows, on its header line, and removes the whole fluid.
+            overflowRemoveButtons[i].visible = overflowTab
+                    && (openFluid != null ? i == 0 : overflowPage * OVERFLOW_ROWS + i < overflow.size());
+        }
+        for (int i = 0; i < SOURCE_ROWS; i++) {
+            sourceRemoveButtons[i].visible = openFluid != null
+                    && sourcePage * SOURCE_ROWS + i < openFluid.sources.size();
         }
         boolean jobsTab = current_Tab == JOBS_TAB;
         boolean listView = jobsTab && detailJobId == -1;

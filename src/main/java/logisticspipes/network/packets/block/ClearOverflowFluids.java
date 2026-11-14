@@ -5,6 +5,7 @@ import java.io.IOException;
 import net.minecraft.entity.player.EntityPlayer;
 
 import logisticspipes.blocks.stats.LogisticsStatisticsTileEntity;
+import logisticspipes.modules.ModuleFluidSink;
 import logisticspipes.network.LPDataInputStream;
 import logisticspipes.network.LPDataOutputStream;
 import logisticspipes.network.abstractpackets.CoordinatesPacket;
@@ -28,6 +29,11 @@ public class ClearOverflowFluids extends CoordinatesPacket {
     @Setter
     private ItemIdentifier fluid;
 
+    /** With {@link #fluid}: forget only this sender of it. Null for the whole fluid. */
+    @Getter
+    @Setter
+    private ModuleFluidSink.Origin source;
+
     public ClearOverflowFluids(int id) {
         super(id);
     }
@@ -39,19 +45,36 @@ public class ClearOverflowFluids extends CoordinatesPacket {
         if (fluid != null) {
             data.writeItemIdentifier(fluid);
         }
+        // Appended, so a server from before senders were listed still reads the fluid (and clears all of it).
+        data.writeBoolean(source != null);
+        if (source != null) {
+            data.writeInt(source.dim);
+            data.writeInt(source.x);
+            data.writeInt(source.y);
+            data.writeInt(source.z);
+        }
     }
 
     @Override
     public void readData(LPDataInputStream data) throws IOException {
         super.readData(data);
         fluid = data.readBoolean() ? data.readItemIdentifier() : null;
+        source = null;
+        if (data.available() > 0 && data.readBoolean()) {
+            source = new ModuleFluidSink.Origin(data.readInt(), data.readInt(), data.readInt(), data.readInt());
+        }
     }
 
     @Override
     public void processPacket(EntityPlayer player) {
         LogisticsStatisticsTileEntity tile = this.getTile(player.getEntityWorld(), LogisticsStatisticsTileEntity.class);
         CoreRoutedPipe pipe = tile == null ? null : tile.getConnectedPipe();
-        if (pipe != null) {
+        if (pipe == null) {
+            return;
+        }
+        if (fluid != null && source != null) {
+            OverflowFluids.clearSource(pipe.getRouter(), fluid, source);
+        } else {
             OverflowFluids.clear(pipe.getRouter(), fluid);
         }
     }

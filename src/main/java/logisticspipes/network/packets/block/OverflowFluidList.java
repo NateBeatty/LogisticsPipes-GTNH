@@ -37,11 +37,28 @@ public class OverflowFluidList extends ModernPacket {
     @Override
     public void writeData(LPDataOutputStream data) throws IOException {
         data.writeList(entries, (out, entry) -> entry.write(out));
+        // Each entry's senders, after all entries: a client from before senders were listed stops reading above and
+        // ignores this, so it keeps working with this server.
+        for (OverflowFluids.Entry entry : entries) {
+            data.writeList(entry.sources, (out, source) -> source.write(out));
+        }
     }
 
     @Override
     public void readData(LPDataInputStream data) throws IOException {
         entries = data.readList(OverflowFluids.Entry::read);
+        if (entries == null) {
+            return;
+        }
+        for (OverflowFluids.Entry entry : entries) {
+            if (data.available() <= 0) {
+                break; // a server from before senders were listed
+            }
+            List<OverflowFluids.Source> sources = data.readList(OverflowFluids.Source::read);
+            if (sources != null) {
+                entry.sources = sources;
+            }
+        }
     }
 
     @Override

@@ -280,6 +280,14 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
                     routedItem.getInfo(),
                     "sent by " + InTransitDiag.at(this) + " to " + InTransitDiag.at(routedItem.getDestination()));
         }
+        // A fluid container remembers the pipe that sent it, so an overflow Fluid Sink can list who sends it fluid.
+        ItemRoutingInformation info = routedItem.getInfo();
+        if (info != null && !info.hasOrigin() && getWorld() != null) {
+            ItemIdentifierStack sent = info.getItem();
+            if (sent != null && sent.getItem().isFluidContainer()) {
+                info.setOrigin(getWorld().provider.dimensionId, getX(), getY(), getZ());
+            }
+        }
         transport.injectItem(routedItem, from.getOpposite());
 
         IRouter r = SimpleServiceLocator.routerManager.getRouterUnsafe(routedItem.getDestination(), false);

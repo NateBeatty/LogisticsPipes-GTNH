@@ -2,6 +2,8 @@ package logisticspipes.interfaces.routing;
 
 import net.minecraftforge.fluids.FluidStack;
 
+import logisticspipes.routing.ItemRoutingInformation;
+
 /**
  * A pipe that takes fluid delivered to it and puts it somewhere itself.
  * <p>
@@ -26,4 +28,12 @@ public interface IFluidContainerReceiver {
      *         couldn't store.
      */
     boolean receiveFluidContainer(FluidStack fluid);
+
+    /**
+     * The same, with the container's routing information (who sent it), or null when unknown. Receivers that don't care
+     * where a container came from only implement the single-argument version.
+     */
+    default boolean receiveFluidContainer(FluidStack fluid, ItemRoutingInformation info) {
+        return receiveFluidContainer(fluid);
+    }
 }

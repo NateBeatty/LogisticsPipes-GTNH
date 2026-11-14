@@ -26,6 +26,7 @@ import logisticspipes.pipes.PipeItemsProviderLogistics;
 import logisticspipes.pipes.PipeItemsRequestLogistics;
 import logisticspipes.pipes.PipeLogisticsChassi;
 import logisticspipes.pipes.basic.CoreRoutedPipe;
+import logisticspipes.routing.ItemRoutingInformation;
 import logisticspipes.proxy.SimpleServiceLocator;
 import logisticspipes.routing.ExitRoute;
 import logisticspipes.routing.IRouter;
@@ -310,6 +311,12 @@ public class LogisticsManager implements ILogisticsManager {
         if (item.getItemIdentifierStack() != null
                 && item.getItemIdentifierStack().makeNormalStack().getItem() instanceof LogisticsFluidContainer) {
             // A container already on the network has to land somewhere or be voided, so overflow sinks may take it.
+            ItemRoutingInformation info = item.getInfo();
+            CoreRoutedPipe at = sourceRouter.getPipe();
+            if (info != null && !info.hasOrigin() && at != null && at.getWorld() != null) {
+                // Sent before origins were kept: the pipe it is re-routed at is the best we know.
+                info.setOrigin(at.getWorld().provider.dimensionId, at.getX(), at.getY(), at.getZ());
+            }
             Pair<Integer, Integer> bestReply = SimpleServiceLocator.logisticsFluidManager.getBestReply(
                     SimpleServiceLocator.logisticsFluidManager.getFluidFromContainer(item.getItemIdentifierStack()),
                     sourceRouter,

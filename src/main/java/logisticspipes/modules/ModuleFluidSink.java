@@ -31,6 +31,7 @@ import logisticspipes.network.guis.module.inpipe.FluidSinkSlot;
 import logisticspipes.proxy.SimpleServiceLocator;
 import logisticspipes.proxy.computers.interfaces.CCCommand;
 import logisticspipes.proxy.computers.interfaces.CCType;
+import logisticspipes.routing.ItemRoutingInformation;
 import logisticspipes.utils.FluidIdentifier;
 import logisticspipes.utils.SinkReply;
 import logisticspipes.utils.item.ItemIdentifier;
@@ -160,6 +161,11 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
      */
     @Override
     public boolean receiveFluidContainer(FluidStack fluid) {
+        return receiveFluidContainer(fluid, null);
+    }
+
+    @Override
+    public boolean receiveFluidContainer(FluidStack fluid, ItemRoutingInformation info) {
         if (fluid == null || fluid.amount <= 0) {
             return false;
         }
@@ -181,7 +187,8 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
         if (filled > 0 && _mode == MODE_OVERFLOW) {
             FluidIdentifier ident = FluidIdentifier.get(fluid);
             if (ident != null && !matchesFilter(ident)) {
-                logOverflow(ident, filled);
+                logOverflow(ident, filled, info == null || !info.hasOrigin() ? Origin.UNKNOWN
+                        : new Origin(info.originDim, info.originX, info.originY, info.originZ));
             }
         }
         if (filled < fluid.amount) {
@@ -197,22 +204,88 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
      * "Overflow fluids" tab, so players see what they are voiding and need real storage for. Saved with the module.
      */
 
-    /** One fluid's total since it was last cleared. */
-    public static final class OverflowRecord {
+    /** The pipe that put a container on the network: dimension and position. */
+    public static final class Origin {
+
+        /** Sent before origins were kept, or by something that isn't a pipe. */
+        public static final Origin UNKNOWN = new Origin(ItemRoutingInformation.NO_ORIGIN, 0, 0, 0);
+
+        public final int dim, x, y, z;
+
+        public Origin(int dim, int x, int y, int z) {
+            this.dim = dim;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        public boolean isKnown() {
+            return dim != ItemRoutingInformation.NO_ORIGIN;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Origin)) {
+                return false;
+            }
+            Origin other = (Origin) o;
+            return dim == other.dim && x == other.x && y == other.y && z == other.z;
+        }
+
+        @Override
+        public int hashCode() {
+            return ((dim * 31 + x) * 31 + y) * 31 + z;
+        }
+    }
+
+    /** Totals for one fluid, or for one sender of it. */
+    public static class Totals {
 
         public long litres;
         public int deliveries;
         /** World time of the latest delivery. */
         public long lastTime;
+
+        void add(int litres, long now) {
+            this.litres += litres;
+            deliveries++;
+            lastTime = now;
+        }
     }
+
+    /** One fluid's total since it was last cleared, and who sent it. */
+    public static final class OverflowRecord extends Totals {
+
+        /** By sender, at most {@link #MAX_SOURCES}; the one heard from longest ago makes room for a new one. */
+        public final Map<Origin, Totals> sources = new LinkedHashMap<>();
+    }
+
+    /** Senders kept per fluid, so a sink fed from many places doesn't grow its saved data without end. */
+    private static final int MAX_SOURCES = 16;
 
     private final Map<FluidIdentifier, OverflowRecord> overflowLog = new LinkedHashMap<>();
 
-    private void logOverflow(FluidIdentifier ident, int litres) {
+    private void logOverflow(FluidIdentifier ident, int litres, Origin origin) {
+        long now = _world.getWorld() == null ? 0 : _world.getWorld().getTotalWorldTime();
         OverflowRecord record = overflowLog.computeIfAbsent(ident, k -> new OverflowRecord());
-        record.litres += litres;
-        record.deliveries++;
-        record.lastTime = _world.getWorld() == null ? 0 : _world.getWorld().getTotalWorldTime();
+        record.add(litres, now);
+        Totals source = record.sources.get(origin);
+        if (source == null) {
+            if (record.sources.size() >= MAX_SOURCES) {
+                Origin oldest = null;
+                long oldestTime = Long.MAX_VALUE;
+                for (Map.Entry<Origin, Totals> e : record.sources.entrySet()) {
+                    if (e.getValue().lastTime < oldestTime) {
+                        oldestTime = e.getValue().lastTime;
+                        oldest = e.getKey();
+                    }
+                }
+                record.sources.remove(oldest);
+            }
+            source = new Totals();
+            record.sources.put(origin, source);
+        }
+        source.add(litres, now);
     }
 
     /** The world this module's chassis is in, or null before it is placed. */
@@ -230,6 +303,25 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
         if (ident == null) {
             overflowLog.clear();
         } else {
+            overflowLog.remove(ident);
+        }
+    }
+
+    /**
+     * Forgets one sender of one fluid, taking its share off the fluid's totals. The fluid goes too once no sender is
+     * left.
+     */
+    public void clearOverflowSource(FluidIdentifier ident, Origin origin) {
+        OverflowRecord record = overflowLog.get(ident);
+        if (record == null) {
+            return;
+        }
+        Totals source = record.sources.remove(origin);
+        if (source != null) {
+            record.litres = Math.max(0, record.litres - source.litres);
+            record.deliveries = Math.max(0, record.deliveries - source.deliveries);
+        }
+        if (record.sources.isEmpty()) {
             overflowLog.remove(ident);
         }
     }
@@ -382,6 +474,25 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
             record.litres = tag.getLong("litres");
             record.deliveries = tag.getInteger("deliveries");
             record.lastTime = tag.getLong("lastTime");
+            NBTTagList sources = tag.getTagList("sources", 10);
+            for (int j = 0; j < sources.tagCount(); j++) {
+                NBTTagCompound s = sources.getCompoundTagAt(j);
+                Totals source = new Totals();
+                source.litres = s.getLong("litres");
+                source.deliveries = s.getInteger("deliveries");
+                source.lastTime = s.getLong("lastTime");
+                record.sources.put(
+                        new Origin(s.getInteger("dim"), s.getInteger("x"), s.getInteger("y"), s.getInteger("z")),
+                        source);
+            }
+            if (!tag.hasKey("sources")) {
+                // Logged before senders were kept: all of it from an unknown sender.
+                Totals unknown = new Totals();
+                unknown.litres = record.litres;
+                unknown.deliveries = record.deliveries;
+                unknown.lastTime = record.lastTime;
+                record.sources.put(Origin.UNKNOWN, unknown);
+            }
             overflowLog.put(ident, record);
         }
     }
@@ -403,6 +514,19 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
                 tag.setLong("litres", e.getValue().litres);
                 tag.setInteger("deliveries", e.getValue().deliveries);
                 tag.setLong("lastTime", e.getValue().lastTime);
+                NBTTagList sources = new NBTTagList();
+                for (Map.Entry<Origin, Totals> s : e.getValue().sources.entrySet()) {
+                    NBTTagCompound st = new NBTTagCompound();
+                    st.setInteger("dim", s.getKey().dim);
+                    st.setInteger("x", s.getKey().x);
+                    st.setInteger("y", s.getKey().y);
+                    st.setInteger("z", s.getKey().z);
+                    st.setLong("litres", s.getValue().litres);
+                    st.setInteger("deliveries", s.getValue().deliveries);
+                    st.setLong("lastTime", s.getValue().lastTime);
+                    sources.appendTag(st);
+                }
+                tag.setTag("sources", sources);
                 log.appendTag(tag);
             }
             nbttagcompound.setTag("overflowLog", log);

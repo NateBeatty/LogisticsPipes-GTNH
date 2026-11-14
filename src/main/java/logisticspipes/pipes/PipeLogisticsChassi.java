@@ -73,6 +73,7 @@ import logisticspipes.request.RequestTree;
 import logisticspipes.request.RequestTreeNode;
 import logisticspipes.request.resources.DictResource;
 import logisticspipes.request.resources.IResource;
+import logisticspipes.routing.ItemRoutingInformation;
 import logisticspipes.routing.LogisticsPromise;
 import logisticspipes.routing.order.CraftingJobs;
 import logisticspipes.routing.order.IOrderInfoProvider.ResourceType;
@@ -773,10 +774,15 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     /** Fluid addressed to a module here, which empties it into the block it faces. */
     @Override
     public boolean receiveFluidContainer(FluidStack fluid) {
+        return receiveFluidContainer(fluid, null);
+    }
+
+    @Override
+    public boolean receiveFluidContainer(FluidStack fluid, ItemRoutingInformation info) {
         for (int i = 0; i < getChassiSize(); i++) {
             LogisticsModule module = _module.getSubModule(i);
             if (module instanceof IFluidContainerReceiver
-                    && ((IFluidContainerReceiver) module).receiveFluidContainer(fluid)) {
+                    && ((IFluidContainerReceiver) module).receiveFluidContainer(fluid, info)) {
                 return true;
             }
         }

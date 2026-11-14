@@ -557,7 +557,8 @@ public class PipeTransportLogistics {
                 && getRoutedPipe().getRouter().getSimpleID() == arrivingItem.getDestination()) {
             FluidStack liquid = SimpleServiceLocator.logisticsFluidManager
                     .getFluidFromContainer(arrivingItem.getItemIdentifierStack());
-            if (liquid != null && ((IFluidContainerReceiver) getPipe()).receiveFluidContainer(liquid)) {
+            if (liquid != null
+                    && ((IFluidContainerReceiver) getPipe()).receiveFluidContainer(liquid, arrivingItem.getInfo())) {
                 return;
             }
         }
