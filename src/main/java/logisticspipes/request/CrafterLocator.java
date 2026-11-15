@@ -129,8 +129,12 @@ public class CrafterLocator {
                 if (!(pipe instanceof ICraft) || seen.contains(route.destination.getSimpleID())) {
                     continue;
                 }
-                ICraftingTemplate template = ((ICraft) pipe).addCrafting(resource);
-                if (template == null || !template.canCraft(resource) || isFiltered(route, template)) {
+                ICraft craft = (ICraft) pipe;
+                if (!craft.canCraft(resource)) {
+                    continue;
+                }
+                ICraftingTemplate template = craft.addCrafting(resource);
+                if (template != null && isFiltered(route, template)) {
                     continue;
                 }
                 seen.add(route.destination.getSimpleID());
