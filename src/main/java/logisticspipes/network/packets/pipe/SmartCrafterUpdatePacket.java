@@ -90,13 +90,13 @@ public class SmartCrafterUpdatePacket extends CraftingPipeUpdatePacket {
         data.writeBoolean(cleanupEnabled);
         data.writeBoolean(ignoreDurability);
         data.writeBoolean(sharedOutputSatellites);
-        data.writeBoolean(pauseNewRequests);
         data.writeInt(status);
         data.writeBoolean(statusItem != null);
         if (statusItem != null) {
             data.writeItemIdentifierStack(statusItem);
         }
         data.writeInt(setsReleased);
+        data.writeBoolean(pauseNewRequests);
     }
 
     @Override
@@ -109,10 +109,10 @@ public class SmartCrafterUpdatePacket extends CraftingPipeUpdatePacket {
         cleanupEnabled = data.readBoolean();
         ignoreDurability = data.readBoolean();
         sharedOutputSatellites = data.readBoolean();
-        pauseNewRequests = data.readBoolean();
         status = data.readInt();
         statusItem = data.readBoolean() ? data.readItemIdentifierStack() : null;
         setsReleased = data.readInt();
+        pauseNewRequests = data.readBoolean();
     }
 
     @Override
