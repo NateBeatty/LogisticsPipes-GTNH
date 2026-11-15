@@ -24,8 +24,13 @@ public class OrdererWatchPacket extends IntegerCoordinatesPacket {
     private IResource stack;
 
     @Getter
-    @Setter
     private LinkedLogisticsOrderList orders;
+
+    /** Stores a frozen copy: writeData runs on the compressor thread, not the main thread. */
+    public OrdererWatchPacket setOrders(LinkedLogisticsOrderList orders) {
+        this.orders = orders == null ? null : orders.snapshot();
+        return this;
+    }
 
     public OrdererWatchPacket(int id) {
         super(id);

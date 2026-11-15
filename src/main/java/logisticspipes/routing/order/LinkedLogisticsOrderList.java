@@ -30,6 +30,31 @@ public class LinkedLogisticsOrderList extends ArrayList<IOrderInfoProvider> {
         return cachedList;
     }
 
+    /**
+     * A frozen copy of this tree, for packets. Packets are written on the compressor thread while the main thread keeps
+     * changing the live orders, which garbled the order list on the client.
+     */
+    public LinkedLogisticsOrderList snapshot() {
+        LinkedLogisticsOrderList copy = new LinkedLogisticsOrderList();
+        for (IOrderInfoProvider order : this) {
+            copy.add(
+                    new ClientSideOrderInfo(
+                            order.getAsDisplayItem(),
+                            order.isFinished(),
+                            order.getType(),
+                            order.isInProgress(),
+                            order.getRouterId(),
+                            new ArrayList<>(order.getProgresses()),
+                            order.getMachineProgress(),
+                            order.getTargetPosition(),
+                            order.getTargetType()));
+        }
+        for (LinkedLogisticsOrderList sub : subOrders) {
+            copy.subOrders.add(sub.snapshot());
+        }
+        return copy;
+    }
+
     public int getTreeRootSize() {
         int subSize = 0;
         for (LinkedLogisticsOrderList sub : subOrders) {

@@ -171,10 +171,14 @@ public class MainProxy {
         if (packet.isCompressable()) {
             SimpleServiceLocator.serverBufferHandler.addPacketToCompressor(packet, player);
         } else {
-            MainProxy.channels.get(Side.SERVER).attr(FMLOutboundHandler.FML_MESSAGETARGET)
-                    .set(FMLOutboundHandler.OutboundTarget.PLAYER);
-            MainProxy.channels.get(Side.SERVER).attr(FMLOutboundHandler.FML_MESSAGETARGETARGS).set(player);
-            MainProxy.channels.get(Side.SERVER).writeOutbound(packet);
+            // The compressor thread sends here too (BufferTransfer). Target and write must happen together, or a
+            // packet can go to the wrong player and break both players' compressed packet streams.
+            FMLEmbeddedChannel channel = MainProxy.channels.get(Side.SERVER);
+            synchronized (channel) {
+                channel.attr(FMLOutboundHandler.FML_MESSAGETARGET).set(FMLOutboundHandler.OutboundTarget.PLAYER);
+                channel.attr(FMLOutboundHandler.FML_MESSAGETARGETARGS).set(player);
+                channel.writeOutbound(packet);
+            }
         }
     }
 
@@ -244,9 +248,11 @@ public class MainProxy {
                 }
             }
         } else {
-            MainProxy.channels.get(Side.SERVER).attr(FMLOutboundHandler.FML_MESSAGETARGET)
-                    .set(FMLOutboundHandler.OutboundTarget.ALL);
-            MainProxy.channels.get(Side.SERVER).writeOutbound(packet);
+            FMLEmbeddedChannel channel = MainProxy.channels.get(Side.SERVER);
+            synchronized (channel) {
+                channel.attr(FMLOutboundHandler.FML_MESSAGETARGET).set(FMLOutboundHandler.OutboundTarget.ALL);
+                channel.writeOutbound(packet);
+            }
         }
     }
 
