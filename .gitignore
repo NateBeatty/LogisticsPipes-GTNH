@@ -1,5 +1,7 @@
 .gradle
 .settings
+.nagent
+nagent.toml
 /.idea/
 /.vscode/
 /run/

@@ -1650,12 +1650,12 @@ public class ModuleCrafter extends LogisticsGuiModule implements ICraftItems, IH
     }
 
     /**
-     * {@link #enabledUpdateEntity}'s result loop for {@link #servesOldestFirst}: each result goes to the oldest order that can
-     * take it right now. An order that can't (its destination is shut and no buffer has room) is passed over for this
-     * check but keeps its place, so it is first again as soon as it can take one. Nothing is moved while the machine
-     * has nothing ready. The orders served are the same as before - every crafting order in the chassis - only the
-     * order they are served in changed. Once a result is out, requests whose ingredients for this module have all been
-     * sent come first (see {@link #oldestPreferringReady}), so it goes to the request whose ingredients made it.
+     * {@link #enabledUpdateEntity}'s result loop for {@link #servesOldestFirst}: each result goes to the oldest order
+     * that can take it right now. An order that can't (its destination is shut and no buffer has room) is passed over
+     * for this check but keeps its place, so it is first again as soon as it can take one. Nothing is moved while the
+     * machine has nothing ready. The orders served are the same as before - every crafting order in the chassis - only
+     * the order they are served in changed. Once a result is out, requests whose ingredients for this module have all
+     * been sent come first (see {@link #oldestPreferringReady}), so it goes to the request whose ingredients made it.
      */
     private void extractOldestFirst(List<AdjacentTile> crafters, int itemsleft, int stacksleft) {
         LogisticsItemOrderManager orders = _service.getItemOrderManager();

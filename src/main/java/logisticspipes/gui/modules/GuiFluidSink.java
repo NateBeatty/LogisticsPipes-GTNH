@@ -89,9 +89,7 @@ public class GuiFluidSink extends ModuleBaseGui {
 
         int mouseX = par1 - guiLeft;
         int mouseY = par2 - guiTop;
-        if (mouseX >= BUTTON_X && mouseX < BUTTON_X + BUTTON_W
-                && mouseY >= BUTTON_Y
-                && mouseY < BUTTON_Y + BUTTON_H) {
+        if (mouseX >= BUTTON_X && mouseX < BUTTON_X + BUTTON_W && mouseY >= BUTTON_Y && mouseY < BUTTON_Y + BUTTON_H) {
             List<String> lines = new ArrayList<>();
             lines.add(StringUtils.translate(GuiFluidSink.PREFIX + "mode." + _fluidSink.getMode()));
             lines.addAll(

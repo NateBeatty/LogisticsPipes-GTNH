@@ -37,6 +37,8 @@ public class SmartCrafterSetting extends ModuleCoordinatesPacket {
     public static final int IGNORE_DURABILITY = 8;
     /** Module-wide: a result addressed to a Smart Satellite may come out of any of the recipe's output satellites. */
     public static final int SHARED_OUTPUT_SATELLITES = 9;
+    /** Module-wide: reject new crafting requests; currently processing orders still complete. */
+    public static final int PAUSE_NEW_REQUESTS = 10;
 
     @Getter
     @Setter

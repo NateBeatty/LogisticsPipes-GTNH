@@ -48,6 +48,10 @@ public class SmartCrafterUpdatePacket extends CraftingPipeUpdatePacket {
     @Setter
     private boolean sharedOutputSatellites;
 
+    @Getter
+    @Setter
+    private boolean pauseNewRequests;
+
     /** One of {@code ModuleSmartCrafter.STATUS_*}; a snapshot from when this was sent. */
     @Getter
     @Setter
@@ -86,6 +90,7 @@ public class SmartCrafterUpdatePacket extends CraftingPipeUpdatePacket {
         data.writeBoolean(cleanupEnabled);
         data.writeBoolean(ignoreDurability);
         data.writeBoolean(sharedOutputSatellites);
+        data.writeBoolean(pauseNewRequests);
         data.writeInt(status);
         data.writeBoolean(statusItem != null);
         if (statusItem != null) {
@@ -104,6 +109,7 @@ public class SmartCrafterUpdatePacket extends CraftingPipeUpdatePacket {
         cleanupEnabled = data.readBoolean();
         ignoreDurability = data.readBoolean();
         sharedOutputSatellites = data.readBoolean();
+        pauseNewRequests = data.readBoolean();
         status = data.readInt();
         statusItem = data.readBoolean() ? data.readItemIdentifierStack() : null;
         setsReleased = data.readInt();

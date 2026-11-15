@@ -340,8 +340,7 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                             "x"));
         }
         overflowBackButton = addButton(new SmallGuiButton(43, guiLeft + 10, guiTop + 205, 30, 10, "Back"));
-        overflowLocateSinkButton = addButton(
-                new SmallGuiButton(44, guiLeft + 45, guiTop + 205, 60, 10, "Locate sink"));
+        overflowLocateSinkButton = addButton(new SmallGuiButton(44, guiLeft + 45, guiTop + 205, 60, 10, "Locate sink"));
         for (int i = 0; i < SOURCE_ROWS; i++) {
             sourceRemoveButtons[i] = addButton(
                     new SmallGuiButton(
@@ -677,7 +676,8 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         if (e.sinks > 1) {
             line += " | " + e.sinks + " sinks";
         }
-        fontRendererObj.drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
+        fontRendererObj
+                .drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
     }
 
     private void drawSourceRow(OverflowFluids.Source s, int x, int y, int width, boolean hovered) {
@@ -704,7 +704,8 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                 + " ago | "
                 + s.deliveries
                 + (s.deliveries == 1 ? " delivery" : " deliveries");
-        fontRendererObj.drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
+        fontRendererObj
+                .drawString(StringUtils.getWithMaxWidth(line, width - 22, fontRendererObj), x + 20, y + 9, 0x808080);
     }
 
     /** Width of an overflow row, leaving room on the right for its remove button. */
@@ -741,7 +742,12 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
                 closeOverflowFluid(); // cleared, or gone from the server's list
             } else {
                 drawOverflowRow(open, x, top, width, isOverOverflowHeader(mouseX, mouseY) && !hasSubGui());
-                drawRect(x, top + OVERFLOW_ROW_HEIGHT + 1, x + xSize - 20, top + OVERFLOW_ROW_HEIGHT + 2, Color.DARKER_GREY);
+                drawRect(
+                        x,
+                        top + OVERFLOW_ROW_HEIGHT + 1,
+                        x + xSize - 20,
+                        top + OVERFLOW_ROW_HEIGHT + 2,
+                        Color.DARKER_GREY);
                 int sourceTop = guiTop + SOURCE_TOP;
                 if (open.sources.isEmpty()) {
                     fontRendererObj.drawString("No senders recorded.", x + 2, sourceTop + 4, 0x404040);
@@ -798,10 +804,16 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         }
         List<String> lines = new ArrayList<>();
         lines.add(e.fluid.getFriendlyName());
-        lines.add("§7" + StringUtils.getFormattedFluidAmount(e.litres) + " (" + e.litres + " L) in "
-                + e.deliveries
-                + (e.deliveries == 1 ? " delivery" : " deliveries"));
-        lines.add("§7Last " + age(e.ticksAgo) + " ago, at " + e.x + ", " + e.y + ", " + e.z + " (dim " + e.dimension + ")");
+        lines.add(
+                "§7" + StringUtils.getFormattedFluidAmount(e.litres)
+                        + " ("
+                        + e.litres
+                        + " L) in "
+                        + e.deliveries
+                        + (e.deliveries == 1 ? " delivery" : " deliveries"));
+        lines.add(
+                "§7Last " + age(
+                        e.ticksAgo) + " ago, at " + e.x + ", " + e.y + ", " + e.z + " (dim " + e.dimension + ")");
         if (e.sinks > 1) {
             lines.add("§7Went to " + e.sinks + " overflow sinks");
         }
@@ -826,11 +838,15 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         } else {
             lines.add("§7Sent from " + sourceWhere(s) + "; no pipe is there now.");
         }
-        lines.add("§7" + StringUtils.getFormattedFluidAmount(s.litres) + " (" + s.litres + " L) of "
-                + e.fluid.getFriendlyName()
-                + " in "
-                + s.deliveries
-                + (s.deliveries == 1 ? " delivery" : " deliveries"));
+        lines.add(
+                "§7" + StringUtils.getFormattedFluidAmount(s.litres)
+                        + " ("
+                        + s.litres
+                        + " L) of "
+                        + e.fluid.getFriendlyName()
+                        + " in "
+                        + s.deliveries
+                        + (s.deliveries == 1 ? " delivery" : " deliveries"));
         lines.add("§7Last " + age(s.ticksAgo) + " ago");
         if (s.state != OverflowFluids.Source.UNKNOWN) {
             lines.add("§eClick to locate the sender");
@@ -862,7 +878,10 @@ public class GuiStatistics extends LogisticsBaseGuiScreen {
         }
         mc.thePlayer.addChatMessage(
                 new ChatComponentText(
-                        "Highlighting the overflow sink that took " + e.fluid.getFriendlyName() + " at " + where + "."));
+                        "Highlighting the overflow sink that took " + e.fluid.getFriendlyName()
+                                + " at "
+                                + where
+                                + "."));
     }
 
     private String tableKey() {

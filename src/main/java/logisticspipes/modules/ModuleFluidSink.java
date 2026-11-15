@@ -68,8 +68,8 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
     /** Also a default route: any fluid from any sender, extractors included. */
     public static final int MODE_DEFAULT = 1;
     /**
-     * Also an overflow endpoint: any fluid, but only from senders that must put it somewhere (cleanup sweeps, bounced or
-     * lost containers), and only when no filtered or default-route sink has room. Extractors never send here.
+     * Also an overflow endpoint: any fluid, but only from senders that must put it somewhere (cleanup sweeps, bounced
+     * or lost containers), and only when no filtered or default-route sink has room. Extractors never send here.
      */
     public static final int MODE_OVERFLOW = 2;
     private static final int MODE_COUNT = 3;
@@ -187,8 +187,11 @@ public class ModuleFluidSink extends LogisticsGuiModule implements IFluidContain
         if (filled > 0 && _mode == MODE_OVERFLOW) {
             FluidIdentifier ident = FluidIdentifier.get(fluid);
             if (ident != null && !matchesFilter(ident)) {
-                logOverflow(ident, filled, info == null || !info.hasOrigin() ? Origin.UNKNOWN
-                        : new Origin(info.originDim, info.originX, info.originY, info.originZ));
+                logOverflow(
+                        ident,
+                        filled,
+                        info == null || !info.hasOrigin() ? Origin.UNKNOWN
+                                : new Origin(info.originDim, info.originX, info.originY, info.originZ));
             }
         }
         if (filled < fluid.amount) {

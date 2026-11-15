@@ -39,7 +39,7 @@ public class GuiSmartCrafter extends ModuleBaseGui {
     private static final String PREFIX = "gui.smartcrafter.";
 
     private static final int WIDTH = 248;
-    private static final int HEIGHT = 260;
+    private static final int HEIGHT = 284;
 
     private static final int[] INPUT_COL_X = { 10, 40, 70 };
     private static final int[] ROW_Y = { 24, 56, 88 };
@@ -60,11 +60,12 @@ public class GuiSmartCrafter extends ModuleBaseGui {
     /** Under Cleanup, the other machine-side settings. */
     private static final int IGNORE_ROW_Y = 146;
     private static final int SHARED_OUTPUTS_ROW_Y = 158;
+    private static final int PAUSE_NEW_REQUESTS_ROW_Y = 170;
     /**
      * Where the "Inventory" title used to be: the gui can't grow any taller and still fit a 1080p screen at auto gui
      * scale, and the player's slots say what they are without it.
      */
-    private static final int STATUS_Y = 168;
+    private static final int STATUS_Y = 182;
 
     private static final int OPEN_X = 10;
     private static final int OPEN_W = 30;
@@ -86,6 +87,7 @@ public class GuiSmartCrafter extends ModuleBaseGui {
     private static final int ID_CLEANUP = 5;
     private static final int ID_IGNORE_DURABILITY = 6;
     private static final int ID_SHARED_OUTPUTS = 7;
+    private static final int ID_PAUSE_REQUESTS = 8;
     private static final int ID_ROLE = 10;
 
     /** How often the open gui asks the server for a fresh status. */
@@ -100,6 +102,7 @@ public class GuiSmartCrafter extends ModuleBaseGui {
     private GuiCheckBox cleanupBox;
     private GuiCheckBox ignoreDurabilityBox;
     private GuiCheckBox sharedOutputsBox;
+    private GuiCheckBox pauseRequestsBox;
     private int refreshCountdown = REFRESH_TICKS;
 
     public GuiSmartCrafter(EntityPlayer player, IInventory dummyInventory, ModuleSmartCrafter module) {
@@ -231,6 +234,14 @@ public class GuiSmartCrafter extends ModuleBaseGui {
                         10,
                         10,
                         crafter.isSharedOutputSatellites()));
+        addButton(
+                pauseRequestsBox = new GuiCheckBox(
+                        ID_PAUSE_REQUESTS,
+                        guiLeft + 10,
+                        guiTop + PAUSE_NEW_REQUESTS_ROW_Y - 1,
+                        10,
+                        10,
+                        crafter.isPauseNewRequests()));
     }
 
     @Override
@@ -265,6 +276,9 @@ public class GuiSmartCrafter extends ModuleBaseGui {
                 return;
             case ID_SHARED_OUTPUTS:
                 crafter.sendSetting(SmartCrafterSetting.SHARED_OUTPUT_SATELLITES, 0, sharedOutputsBox.change() ? 1 : 0);
+                return;
+            case ID_PAUSE_REQUESTS:
+                crafter.sendSetting(SmartCrafterSetting.PAUSE_NEW_REQUESTS, 0, pauseRequestsBox.change() ? 1 : 0);
                 return;
             default:
                 super.actionPerformed(guibutton);
@@ -479,6 +493,11 @@ public class GuiSmartCrafter extends ModuleBaseGui {
                 StringUtils.translate(GuiSmartCrafter.PREFIX + "SharedOutputs"),
                 24,
                 SHARED_OUTPUTS_ROW_Y + 1,
+                0x404040);
+        mc.fontRenderer.drawString(
+                StringUtils.translate(GuiSmartCrafter.PREFIX + "PauseNewRequests"),
+                24,
+                PAUSE_NEW_REQUESTS_ROW_Y + 1,
                 0x404040);
         String sets = StringUtils.translate(GuiSmartCrafter.PREFIX + "SetsInFlight") + ": "
                 + StringUtils.translate(GuiSmartCrafter.PREFIX + "Auto");

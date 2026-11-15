@@ -198,6 +198,11 @@ public class ModuleSmartCrafter extends ModuleCrafter
      * of the faced machine. Off by default: until it is ticked, each result comes out of its own satellite only.
      */
     private boolean sharedOutputSatellites = false;
+    /**
+     * Reject new crafting requests from the network; orders already in progress still complete. The gui's 'pause future
+     * requests' checkbox controls this.
+     */
+    private boolean pauseNewRequests = false;
 
     /** True when not even one recipe set fits in an empty machine, so the gate can never open. */
     @Getter
@@ -2225,6 +2230,9 @@ public class ModuleSmartCrafter extends ModuleCrafter
      */
     @Override
     protected IReqCraftingTemplate createTemplateFor(IResource toCraft) {
+        if (pauseNewRequests) {
+            return null;
+        }
         if (!(toCraft instanceof FluidResource)) {
             return super.createTemplateFor(toCraft);
         }
@@ -2281,7 +2289,8 @@ public class ModuleSmartCrafter extends ModuleCrafter
         packet.setOutputRole(roles).setOutputChance(chances).setOutputSatelliteId(outputSatelliteId.clone())
                 .setFluidAmount(fluidAmount.clone()).setCleanupEnabled(cleanupEnabled)
                 .setIgnoreDurability(ignoreDurability).setSharedOutputSatellites(sharedOutputSatellites)
-                .setStatus(status).setStatusItem(statusItem).setSetsReleased(setsReleased);
+                .setPauseNewRequests(pauseNewRequests).setStatus(status).setStatusItem(statusItem)
+                .setSetsReleased(setsReleased);
         packet.setSatelliteId(satelliteId).setAdvancedSatelliteIdArray(advancedSatelliteIdArray).setPriority(priority)
                 .setAmount(amount).setLiquidSatelliteIdArray(liquidSatelliteIdArray)
                 .setLiquidSatelliteId(liquidSatelliteId);
@@ -2311,6 +2320,7 @@ public class ModuleSmartCrafter extends ModuleCrafter
         cleanupEnabled = packet.isCleanupEnabled();
         ignoreDurability = packet.isIgnoreDurability();
         sharedOutputSatellites = packet.isSharedOutputSatellites();
+        pauseNewRequests = packet.isPauseNewRequests();
         lastStatus = packet.getStatus();
         lastStatusItem = packet.getStatusItem();
         setsReleased = packet.getSetsReleased();
@@ -2370,6 +2380,9 @@ public class ModuleSmartCrafter extends ModuleCrafter
             case SmartCrafterSetting.SHARED_OUTPUT_SATELLITES:
                 sharedOutputSatellites = value != 0;
                 return;
+            case SmartCrafterSetting.PAUSE_NEW_REQUESTS:
+                pauseNewRequests = value != 0;
+                return;
             default:
         }
     }
@@ -2384,6 +2397,10 @@ public class ModuleSmartCrafter extends ModuleCrafter
 
     public boolean isSharedOutputSatellites() {
         return sharedOutputSatellites;
+    }
+
+    public boolean isPauseNewRequests() {
+        return pauseNewRequests;
     }
 
     @Override
@@ -2572,6 +2589,7 @@ public class ModuleSmartCrafter extends ModuleCrafter
         cleanupEnabled = !nbttagcompound.hasKey("SmartCleanup") || nbttagcompound.getBoolean("SmartCleanup");
         ignoreDurability = nbttagcompound.getBoolean("SmartIgnoreDurability");
         sharedOutputSatellites = nbttagcompound.getBoolean("SmartSharedOutputSatellites");
+        pauseNewRequests = nbttagcompound.getBoolean("SmartPauseNewRequests");
         int[] roles = nbttagcompound.getIntArray("SmartOutputRole");
         int[] chances = nbttagcompound.getIntArray("SmartOutputChance");
         int[] satellites = nbttagcompound.getIntArray("SmartOutputSatellite");
@@ -2625,6 +2643,7 @@ public class ModuleSmartCrafter extends ModuleCrafter
         nbttagcompound.setBoolean("SmartCleanup", cleanupEnabled);
         nbttagcompound.setBoolean("SmartIgnoreDurability", ignoreDurability);
         nbttagcompound.setBoolean("SmartSharedOutputSatellites", sharedOutputSatellites);
+        nbttagcompound.setBoolean("SmartPauseNewRequests", pauseNewRequests);
         if (!nonConsumed.isEmpty() && nonConsumedFor != null) {
             NBTTagList list = new NBTTagList();
             for (ItemIdentifier item : nonConsumed) {
@@ -3123,9 +3142,9 @@ public class ModuleSmartCrafter extends ModuleCrafter
         if (!Configs.DEBUG_RESULT_HANDOUT || _service == null || getWorld() == null) {
             return;
         }
-        StringBuilder line = new StringBuilder("[Handout DIAG] ").append(getX()).append(",").append(getY())
-                .append(",").append(getZ()).append(" HANDOUT by ").append(diagModuleName(this)).append(": ")
-                .append(amount).append("x").append(diagItemName(item)).append(" made by (credited to) ")
+        StringBuilder line = new StringBuilder("[Handout DIAG] ").append(getX()).append(",").append(getY()).append(",")
+                .append(getZ()).append(" HANDOUT by ").append(diagModuleName(this)).append(": ").append(amount)
+                .append("x").append(diagItemName(item)).append(" made by (credited to) ")
                 .append(diagModuleName(handoutCreditedTo));
         if (target == null) {
             line.append(" | UNADDRESSED, first pick was ").append(diagOrder(firstPick));
@@ -3147,8 +3166,8 @@ public class ModuleSmartCrafter extends ModuleCrafter
                 int was = (Integer) entry.getValue();
                 int now = order.isFinished() ? 0 : order.getAmount();
                 if (now != was) {
-                    counted.append(counted.length() == 0 ? "" : ", ").append(diagJob(order)).append(" ")
-                            .append(was).append("->").append(now);
+                    counted.append(counted.length() == 0 ? "" : ", ").append(diagJob(order)).append(" ").append(was)
+                            .append("->").append(now);
                 }
             }
             line.append(" | counted against: ").append(counted.length() == 0 ? "nothing" : counted);
@@ -3171,7 +3190,8 @@ public class ModuleSmartCrafter extends ModuleCrafter
      * that long: its orders, whether each one's request still owes this recipe ingredients, and the gate's state.
      */
     private void handoutWaitingDiag() {
-        if (!Configs.DEBUG_RESULT_HANDOUT || _service == null || getWorld() == null
+        if (!Configs.DEBUG_RESULT_HANDOUT || _service == null
+                || getWorld() == null
                 || now() - handoutWaitingLogged < 200
                 || now() - lastProgressTick < 200) {
             return;
@@ -3201,8 +3221,8 @@ public class ModuleSmartCrafter extends ModuleCrafter
         }
         handoutWaitingLogged = now();
         int covered = setsCoveredByIntermediates();
-        StringBuilder line = new StringBuilder("[Handout DIAG] ").append(getX()).append(",").append(getY())
-                .append(",").append(getZ()).append(" WAITING ").append(diagModuleName(this)).append(" idle ")
+        StringBuilder line = new StringBuilder("[Handout DIAG] ").append(getX()).append(",").append(getY()).append(",")
+                .append(getZ()).append(" WAITING ").append(diagModuleName(this)).append(" idle ")
                 .append((now() - lastProgressTick) / 20).append("s | ownOrders=").append(ownTotal)
                 .append(" chassisOrders=").append(chassisTotal).append(" sets=").append(setsReleased)
                 .append(" claimed=").append(holdsClaim()).append(" awaitingMachines=").append(awaitingMachines)
@@ -3239,8 +3259,14 @@ public class ModuleSmartCrafter extends ModuleCrafter
         if (order == null) {
             return "none";
         }
-        return diagJob(order) + " " + order.getType() + " " + order.getAmount() + "x maker=" + diagModuleName(order.getMaker())
-                + " to=" + order.getTargetPosition();
+        return diagJob(order) + " "
+                + order.getType()
+                + " "
+                + order.getAmount()
+                + "x maker="
+                + diagModuleName(order.getMaker())
+                + " to="
+                + order.getTargetPosition();
     }
 
     private static String diagJob(LogisticsItemOrder order) {
@@ -3248,7 +3274,8 @@ public class ModuleSmartCrafter extends ModuleCrafter
         if (job == null) {
             return "job#-";
         }
-        return "job#" + job.getId() + (job.getRequesterPosition() == null ? "" : "(req " + job.getRequesterPosition() + ")");
+        return "job#" + job.getId()
+                + (job.getRequesterPosition() == null ? "" : "(req " + job.getRequesterPosition() + ")");
     }
 
     /**

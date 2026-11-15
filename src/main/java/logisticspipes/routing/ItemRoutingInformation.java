@@ -74,8 +74,8 @@ public class ItemRoutingInformation {
     public CraftingJob job;
 
     /**
-     * Where a fluid container was first put on the network (the sending pipe), so an overflow Fluid Sink can say who sent
-     * it. {@link #NO_ORIGIN} when unknown. Only set for fluid containers; saved, so it survives a restart.
+     * Where a fluid container was first put on the network (the sending pipe), so an overflow Fluid Sink can say who
+     * sent it. {@link #NO_ORIGIN} when unknown. Only set for fluid containers; saved, so it survives a restart.
      */
     public static final int NO_ORIGIN = Integer.MIN_VALUE;
 
