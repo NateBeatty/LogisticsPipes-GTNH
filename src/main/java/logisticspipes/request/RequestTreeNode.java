@@ -57,6 +57,7 @@ public class RequestTreeNode {
             root = parentNode.root;
         } else {
             root = (RequestTree) this;
+            SlicedRequests.rootCreated(root); // before any planning, so holds cover the plan's first promise
         }
         if (template != null) {
             declareCrafterUsed(template);

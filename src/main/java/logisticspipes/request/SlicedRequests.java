@@ -12,8 +12,11 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import logisticspipes.LogisticsPipes;
 import logisticspipes.config.Configs;
+import logisticspipes.interfaces.routing.IProvide;
 import logisticspipes.request.resources.IResource;
 import logisticspipes.routing.order.LinkedLogisticsOrderList;
+import logisticspipes.utils.FinalPair;
+import logisticspipes.utils.item.ItemIdentifier;
 
 /**
  * Plans big player requests a few milliseconds per tick instead of all at once, so a deep request (thousands of crafts)
@@ -26,7 +29,9 @@ import logisticspipes.routing.order.LinkedLogisticsOrderList;
  * <p>
  * The network keeps changing while a request is paused, so nothing is placed until the plan is finished and checked
  * again on the server thread ({@link RequestTreeNode#stillProvidable()}); placing the orders follows in the same tick.
- * One request is planned at a time; others wait their turn.
+ * To keep other requests (trickle suppliers and the like) from taking what the plan counts on meanwhile, everything it
+ * has promised so far is held back from them while it runs ({@link #heldFor}); the holds end with the plan, however it
+ * ends. One request is planned at a time; others wait their turn.
  */
 public final class SlicedRequests {
 
@@ -102,6 +107,13 @@ public final class SlicedRequests {
         Throwable error;
         boolean planned;
         int nodes;
+        /**
+         * The plan's request tree, once the planner has made it. What it promises is held back from other requests
+         * until the plan ends ({@link #heldFor}).
+         */
+        RequestTree root;
+        /** [Request DIAG]: how many times another request was offered less because of this plan's holds. */
+        int heldBack;
         // [Request DIAG] figures, server thread only
         long startTick = -1;
         int slices;
@@ -195,6 +207,35 @@ public final class SlicedRequests {
         long start = System.nanoTime();
         request.run();
         diag(what + ": planned at once in " + ms(System.nanoTime() - start) + " ms (slicing off)");
+    }
+
+    /**
+     * A root request tree has just been made. On the planner thread that can only be the running plan's tree; from now
+     * on what it promises is held back from other requests. Roots made anywhere else are other requests'.
+     */
+    static void rootCreated(RequestTree tree) {
+        if (Thread.currentThread() != planner || running == null || running.root != null) {
+            return;
+        }
+        running.root = tree;
+    }
+
+    /**
+     * How much of an item the running plan has promised from a provider, which other requests must leave alone: the
+     * plan's orders aren't placed until it is finished, so without this they would see that stock as free and take it,
+     * and the plan would come out stale. 0 for the plan's own tree, which counts its promises itself, and when no plan
+     * is running - including while a finished plan is checked and placed, as it is no longer running by then.
+     */
+    static int heldFor(RequestTree asking, FinalPair<IProvide, ItemIdentifier> key) {
+        Calculation calc = running;
+        if (calc == null || calc.root == null || calc.root == asking) {
+            return 0;
+        }
+        int held = calc.root.promisedFor(key);
+        if (held > 0) {
+            calc.heldBack++;
+        }
+        return held;
     }
 
     /**
@@ -325,7 +366,9 @@ public final class SlicedRequests {
                         + (calc.overruns > 0 ? ", " + calc.overruns + " over budget" : "")
                         + "), "
                         + calc.nodes
-                        + " nodes");
+                        + " nodes"
+                        + (calc.heldBack > 0 ? ", held stock back from other requests " + calc.heldBack + " time(s)"
+                                : ""));
     }
 
     static void diag(String message) {

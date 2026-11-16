@@ -62,9 +62,22 @@ public class RequestTree extends RequestTreeNode {
         return n;
     }
 
+    /**
+     * What a provider can't offer this tree: what the tree itself has promised from it, plus what a player request
+     * being planned over several ticks has promised from it ({@link SlicedRequests#heldFor}).
+     */
     public int getAllPromissesFor(IProvide provider, ItemIdentifier item) {
         FinalPair<IProvide, ItemIdentifier> key = new FinalPair<>(provider, item);
-        return getExistingPromisesFor(key);
+        return getExistingPromisesFor(key) + SlicedRequests.heldFor(this, key);
+    }
+
+    /** What this tree has promised from a provider, read without changing the tree. */
+    int promisedFor(FinalPair<IProvide, ItemIdentifier> key) {
+        if (_promisetotals == null) {
+            return 0;
+        }
+        Integer n = _promisetotals.get(key);
+        return n == null ? 0 : n;
     }
 
     public LinkedList<IExtraPromise> getExtrasFor(IResource item) {
