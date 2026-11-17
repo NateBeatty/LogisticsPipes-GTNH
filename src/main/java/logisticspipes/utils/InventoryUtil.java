@@ -32,13 +32,23 @@ public class InventoryUtil implements IInventoryUtil, ISpecialInsertion {
         _cropEnd = cropEnd;
     }
 
+    /**
+     * Whether the stack is the item. Item and damage are checked first: building an identifier for a stack means
+     * looking it up (hashing its NBT, if any), and most slots of a big inventory hold something else entirely.
+     */
+    private static boolean matches(ItemStack stack, ItemIdentifier item) {
+        return stack != null && stack.getItem() == item.item
+                && stack.getItemDamage() == item.itemDamage
+                && ItemIdentifier.get(stack).equals(item);
+    }
+
     @Override
     public int itemCount(ItemIdentifier item) {
         int count = 0;
         boolean first = true;
         for (int i = _cropStart; i < _inventory.getSizeInventory() - _cropEnd; i++) {
             ItemStack stack = _inventory.getStackInSlot(i);
-            if (stack == null || !ItemIdentifier.get(stack).equals(item)) {
+            if (!matches(stack, item)) {
                 continue;
             }
             if (first) {
@@ -99,8 +109,7 @@ public class InventoryUtil implements IInventoryUtil, ISpecialInsertion {
 
         for (int i = _cropStart; i < _inventory.getSizeInventory() - _cropEnd && count > 0; i++) {
             ItemStack stack = _inventory.getStackInSlot(i);
-            if (stack == null || (stack.stackSize == 1 && _hideOnePerStack)
-                    || !ItemIdentifier.get(stack).equals(item)) {
+            if (stack == null || (stack.stackSize == 1 && _hideOnePerStack) || !matches(stack, item)) {
                 continue;
             }
             int itemsToSplit = Math.min(count, stack.stackSize - (((first && _hideOne) || _hideOnePerStack) ? 1 : 0));
@@ -160,7 +169,7 @@ public class InventoryUtil implements IInventoryUtil, ISpecialInsertion {
                 }
                 continue;
             }
-            if (!ItemIdentifier.get(stack).equals(item)) {
+            if (!matches(stack, item)) {
                 continue;
             }
 

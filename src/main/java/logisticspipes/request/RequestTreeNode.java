@@ -386,7 +386,7 @@ public class RequestTreeNode {
             }
         }
         // closer providers are good
-        validSources.sort(new workWeightedSorter(1.0));
+        new workWeightedSorter(1.0).sort(validSources);
 
         List<Pair<IProvide, List<IFilter>>> providers = new LinkedList<>();
         for (ExitRoute r : validSources) {
@@ -453,7 +453,7 @@ public class RequestTreeNode {
         workWeightedSorter wSorter = new workWeightedSorter(0); // distance doesn't matter, because ingredients have to
         // be delivered to the crafter, and we can't
         // tell how long that will take.
-        validSources.sort(wSorter);
+        wSorter.sort(validSources);
 
         // Second and later recipes from one chassis: tried only after every first-choice crafter, one at a time, so
         // they cover what the preferred recipe can't instead of splitting work with it.

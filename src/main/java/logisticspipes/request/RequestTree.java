@@ -1,5 +1,6 @@
 package logisticspipes.request;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -195,6 +196,49 @@ public class RequestTree extends RequestTreeNode {
                 key += Math.floor(route.destinationDistanceToRoot * 64) * distanceWeight;
             }
             return key;
+        }
+
+        /**
+         * Sorts the routes in the same order as {@link #compare}, but works out each route's priority and load once
+         * instead of on every comparison: a sort compares each route many times, and asking a pipe for its load factor
+         * is not free.
+         */
+        public void sort(List<ExitRoute> routes) {
+            int n = routes.size();
+            if (n < 2) {
+                return;
+            }
+            Keyed[] keyed = new Keyed[n];
+            for (int i = 0; i < n; i++) {
+                keyed[i] = new Keyed(routes.get(i));
+            }
+            Arrays.sort(keyed, (a, b) -> {
+                if (a.hasPriority != b.hasPriority) {
+                    return a.hasPriority ? -1 : 1;
+                }
+                if (a.hasPriority && a.priority != b.priority) {
+                    return Integer.compare(b.priority, a.priority);
+                }
+                return Double.compare(a.key, b.key);
+            });
+            for (int i = 0; i < n; i++) {
+                routes.set(i, keyed[i].route);
+            }
+        }
+
+        private final class Keyed {
+
+            final ExitRoute route;
+            final boolean hasPriority;
+            final int priority;
+            final double key;
+
+            Keyed(ExitRoute route) {
+                this.route = route;
+                hasPriority = route.destination.getPipe() instanceof IHavePriority;
+                priority = hasPriority ? ((IHavePriority) route.destination.getCachedPipe()).getPriority() : 0;
+                key = sortKey(route);
+            }
         }
     }
 
