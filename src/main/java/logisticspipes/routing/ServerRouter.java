@@ -137,7 +137,16 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
                 if (p.stillNeedReplace()) {
                     return; // drop the pipe update if it still needs replace after 5 ticks.
                 }
-                CreateRouteTable(newVersion);
+                if (RoutingRebuildStats.enabled()) {
+                    long start = System.nanoTime();
+                    if (CreateRouteTable(newVersion)) {
+                        RoutingRebuildStats.backgroundBuilt(ServerRouter.this, System.nanoTime() - start);
+                    } else {
+                        RoutingRebuildStats.backgroundSkipped();
+                    }
+                } else {
+                    CreateRouteTable(newVersion);
+                }
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -400,7 +409,31 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
         return getPipe() != null;
     }
 
-    private void ensureRouteTableIsUpToDate(boolean force) {
+    /** True while this router's table is older than the network (a rebuild is due). */
+    boolean isRouteTableStale() {
+        return _LSAVersion > ServerRouter._lastLSAVersion[simpleID];
+    }
+
+    /** Where this router is and how many routes its current table holds, for the routingRebuilds debug log. */
+    String describeForStats() {
+        List<ExitRoute> costs = _routeCosts;
+        return "(" + _xCoord
+                + ", "
+                + _yCoord
+                + ", "
+                + _zCoord
+                + ") dim "
+                + _dimension
+                + ", "
+                + (costs == null ? 0 : costs.size())
+                + " routes";
+    }
+
+    /**
+     * @param caller who asks, one of the {@link RoutingRebuildStats} caller constants; only used for the
+     *               routingRebuilds debug counters
+     */
+    private void ensureRouteTableIsUpToDate(boolean force, int caller) {
         if (force && connectionNeedsChecking != 0) {
             boolean blockNeedsUpdate = checkAdjacentUpdate();
             if (blockNeedsUpdate) {
@@ -410,6 +443,14 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
         if (_LSAVersion > ServerRouter._lastLSAVersion[simpleID]) {
             if (Configs.MULTI_THREAD_NUMBER > 0 && !force) {
                 RoutingTableUpdateThread.add(new UpdateRouterRunnable(this));
+                if (RoutingRebuildStats.enabled()) {
+                    RoutingRebuildStats.queued();
+                }
+            } else if (RoutingRebuildStats.enabled()) {
+                long start = System.nanoTime();
+                if (CreateRouteTable(_LSAVersion)) {
+                    RoutingRebuildStats.forced(this, caller, System.nanoTime() - start);
+                }
             } else {
                 CreateRouteTable(_LSAVersion);
             }
@@ -418,13 +459,13 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
 
     @Override
     public List<List<ExitRoute>> getRouteTable() {
-        ensureRouteTableIsUpToDate(true);
+        ensureRouteTableIsUpToDate(true, RoutingRebuildStats.TABLE);
         return _routeTable;
     }
 
     @Override
     public List<ExitRoute> getIRoutersByCost() {
-        ensureRouteTableIsUpToDate(true);
+        ensureRouteTableIsUpToDate(true, RoutingRebuildStats.COSTS);
         return _routeCosts;
     }
 
@@ -756,18 +797,21 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
         ServerRouter.SharedLSADatabasewriteLock.unlock();
     }
 
-    public void CreateRouteTable(int version_to_update_to) {
-        CreateRouteTable(version_to_update_to, new DummyRoutingDebugAdapter());
+    public boolean CreateRouteTable(int version_to_update_to) {
+        return CreateRouteTable(version_to_update_to, new DummyRoutingDebugAdapter());
     }
 
     /**
      * Create a route table from the link state database
+     *
+     * @return false if the table was already up to date and nothing was built
      */
-    public void CreateRouteTable(int version_to_update_to, IRoutingDebugAdapter debug) {
+    public boolean CreateRouteTable(int version_to_update_to, IRoutingDebugAdapter debug) {
 
         if (ServerRouter._lastLSAVersion[simpleID] >= version_to_update_to && !debug.independent()) {
-            return; // this update is already done.
+            return false; // this update is already done.
         }
+        long statsStart = RoutingRebuildStats.enabled() ? System.nanoTime() : 0;
 
         // Dijkstra!
 
@@ -1078,6 +1122,8 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
                     _routeCosts = Collections.unmodifiableList(routeCosts);
                 }
                 ServerRouter.SharedLSADatabasereadLock.unlock();
+            } else if (statsStart != 0) {
+                RoutingRebuildStats.discarded(System.nanoTime() - statsStart);
             }
             routingTableUpdateWriteLock.unlock();
         }
@@ -1086,6 +1132,7 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
         }
 
         debug.done();
+        return true;
     }
 
     @Override
@@ -1216,6 +1263,9 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
     }
 
     private void updateLsa() {
+        if (RoutingRebuildStats.enabled()) {
+            RoutingRebuildStats.edit();
+        }
         // now increment LSA version in the network
         BitSet visited = new BitSet(ServerRouter.getBiggestSimpleID());
         for (IRouter r : _adjacentRouter_Old.keySet()) {
@@ -1257,11 +1307,11 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
                 // updateAdjacentAndLsa();
                 updateLsa();
             }
-            ensureRouteTableIsUpToDate(false);
+            ensureRouteTableIsUpToDate(false, RoutingRebuildStats.TICK);
             return;
         }
         if (Configs.MULTI_THREAD_NUMBER > 0) {
-            ensureRouteTableIsUpToDate(false);
+            ensureRouteTableIsUpToDate(false, RoutingRebuildStats.TICK);
         }
     }
 
@@ -1292,7 +1342,7 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
 
     @Override
     public ExitRoute getExitFor(int id, boolean active, ItemIdentifier type) {
-        ensureRouteTableIsUpToDate(true);
+        ensureRouteTableIsUpToDate(true, RoutingRebuildStats.ITEM);
         if (getRouteTable().size() <= id || getRouteTable().get(id) == null) {
             return null;
         }
@@ -1321,7 +1371,7 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
         if (!SimpleServiceLocator.routerManager.isRouterUnsafe(id, false)) {
             return false;
         }
-        ensureRouteTableIsUpToDate(true);
+        ensureRouteTableIsUpToDate(true, RoutingRebuildStats.ITEM);
         if (getRouteTable().size() <= id) {
             return false;
         }
@@ -1529,7 +1579,7 @@ public class ServerRouter implements IRouter, Comparable<ServerRouter> {
 
     @Override
     public List<ExitRoute> getDistanceTo(IRouter r) {
-        ensureRouteTableIsUpToDate(true);
+        ensureRouteTableIsUpToDate(true, RoutingRebuildStats.DISTANCE);
         int id = r.getSimpleID();
         if (_routeTable.size() <= id) {
             return new ArrayList<>(0);

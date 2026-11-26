@@ -75,6 +75,7 @@ public class Configs {
     public static boolean DEBUG_REQUESTS = false;
     public static boolean DEBUG_SINK_ROUTING = false;
     public static boolean DEBUG_IN_TRANSIT = false;
+    public static boolean DEBUG_ROUTING_REBUILDS = false;
 
     /** Milliseconds per tick a player's request may be planned for, spreading big ones over several ticks; 0 = off. */
     public static int REQUEST_SLICE_MS = 0;
@@ -385,6 +386,13 @@ public class Configs {
                         "inTransitLeaks",
                         Configs.DEBUG_IN_TRANSIT,
                         "Find items a pipe still counts as on their way to it long after they should have arrived or timed out (these use up a chest's room, so routing skips it). Keeps a short history of every routed item and logs it for each overdue one. [InTransit DIAG] in the log.")
+                .getBoolean(false);
+        Configs.DEBUG_ROUTING_REBUILDS = Configs.CONFIGURATION
+                .get(
+                        Configs.CATEGORY_DEBUG,
+                        "routingRebuilds",
+                        Configs.DEBUG_ROUTING_REBUILDS,
+                        "Count routing table rebuilds after pipes are added or removed: rebuilds forced on the server thread (and by whom), rebuilds on the routing threads, jobs that found nothing to do, and results thrown away because the network changed again. [Routing DIAG] in the log, one line every 20 ticks while routers are out of date, nothing while the network is settled. Only counts, routing is unchanged.")
                 .getBoolean(false);
 
         Configs.CONFIGURATION.save();
